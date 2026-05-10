@@ -10,6 +10,61 @@
 </head>
 <body>
   <canvas id="canvas"></canvas>
-  <script src="script.js"></script>
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let t = 0;
+    let paused = false;
+
+    function getConfig() {
+      return {
+        arms: 6,       // số nhánh
+        ratio: 2,      // tỷ lệ xoắn
+        speed: 99999,   // tốc độ quay
+        maxTrail: 100  // độ dài vệt
+      };
+    }
+
+    function draw() {
+      if (paused) return;
+      const { arms, ratio, speed } = getConfig();
+      const dpr = window.devicePixelRatio || 1;
+      const W = canvas.width / dpr;
+      const H = canvas.height / dpr;
+      const cx = W / 2, cy = H / 2;
+      const R = Math.min(cx, cy) * 0.82;
+      t += speed;
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "white";
+
+      for (let a = 0; a < arms; a++) {
+        const phase = (a / arms) * Math.PI * 2;
+        const r1 = R * 0.54;
+        const r2 = R * 0.32;
+        const x1 = cx + r1 * Math.cos(t + phase) + r2 * Math.cos(ratio * t + phase);
+        const y1 = cy + r1 * Math.sin(t + phase) + r2 * Math.sin(ratio * t + phase);
+
+        ctx.beginPath();
+        ctx.arc(x1, y1, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+
+    // Thêm phím Space để pause/play
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        paused = !paused;
+        if (!paused) draw();
+      }
+    });
+  </script>
 </body>
 </html>
