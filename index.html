@@ -1,70 +1,361 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Canvas Demo</title>
-  <style>
-    body { margin: 0; background: #000; }
-    canvas { display: block; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rock - Paper - Scissors</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* ============ Design tokens ============ */
+:root{
+  --void:#060410; --ink:#0f0a26; --line:#2a1f5c;
+  --cyan:#19f4ff; --magenta:#ff2fb9; --volt:#c8ff2e; --amber:#ffb020;
+  --text:#eaf6ff; --muted:#8c86b8;
+  --font:"Chakra Petch",ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --accent:var(--cyan);              /* changes with the round result */
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{
+  font-family:var(--font);color:var(--text);background:var(--void);
+  min-height:100dvh;display:grid;place-items:center;overflow-x:hidden;
+  padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));
+}
+
+/* ============ Backdrop: neon horizon grid + scanlines ============ */
+.bg{position:fixed;inset:0;z-index:-2;
+  background:radial-gradient(60% 45% at 50% 0%,#3a0f6b55,transparent 70%),
+             radial-gradient(50% 40% at 50% 100%,#00e5ff22,transparent 70%),var(--void)}
+.grid{position:fixed;left:-50%;right:-50%;bottom:0;height:55vh;z-index:-1;opacity:.5;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:56px 56px;transform:perspective(420px) rotateX(62deg);transform-origin:bottom;
+  mask-image:linear-gradient(to top,#000 20%,transparent);animation:gridMove 3s linear infinite}
+@keyframes gridMove{to{background-position:0 56px}}
+.scan{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:.12;
+  background:repeating-linear-gradient(to bottom,transparent 0 2px,#000 2px 3px)}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+#flash{position:fixed;inset:0;pointer-events:none;z-index:15;opacity:0;
+  background:radial-gradient(circle at 50% 45%,var(--accent),transparent 70%)}
+#flash.go{animation:flash .7s ease-out}
+@keyframes flash{0%{opacity:.55}100%{opacity:0}}
+
+/* ============ Layout ============ */
+.game{width:min(760px,100%);display:grid;gap:clamp(12px,2.4vh,22px);position:relative}
+.game.rumble{animation:rumble .45s}
+@keyframes rumble{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:clamp(1.15rem,5.2vw,2.3rem);font-weight:700;letter-spacing:.03em;
+  text-shadow:0 0 8px var(--cyan),0 0 28px var(--cyan),0 0 60px #19f4ff88}
+.copy{text-align:center;color:var(--muted);font-size:.85rem;margin-top:2px}
+.icon-btn{font:inherit;color:var(--text);background:#ffffff0d;border:1px solid var(--line);border-radius:10px;
+  padding:8px 12px;cursor:pointer;transition:.2s}
+.icon-btn:hover{border-color:var(--cyan);box-shadow:0 0 14px #19f4ff66}
+
+/* ============ Scoreboard ============ */
+.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.score{background:linear-gradient(180deg,#ffffff0d,#ffffff03);border:1px solid var(--line);
+  border-radius:14px;padding:10px 8px;text-align:center}
+.score b{display:block;font-size:clamp(1.8rem,7vw,2.8rem);line-height:1.1;font-variant-numeric:tabular-nums}
+.score span{font-size:.85rem;color:var(--muted)}
+.score.you b{color:var(--cyan);text-shadow:0 0 14px var(--cyan)}
+.score.tie b{color:var(--amber);text-shadow:0 0 14px var(--amber)}
+.score.cpu b{color:var(--magenta);text-shadow:0 0 14px var(--magenta)}
+.score b.bump{animation:bump .5s cubic-bezier(.3,1.8,.5,1)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}
+
+/* ============ Arena ============ */
+.arena{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;
+  border:1px solid var(--line);border-radius:22px;padding:clamp(14px,3vh,26px) 10px;
+  background:radial-gradient(70% 90% at 50% 50%,#2a1670aa,#0f0a26cc);
+  box-shadow:inset 0 0 50px #19f4ff14,0 0 40px #ff2fb914}
+.fighter{display:grid;justify-items:center;gap:6px;transition:opacity .4s,filter .4s,transform .4s}
+.fighter small{color:var(--muted);font-size:.95rem}
+.hand{font-size:clamp(4.2rem,17vw,8rem);line-height:1;filter:drop-shadow(0 0 14px var(--c)) drop-shadow(0 0 34px var(--c))}
+.fighter.you{--c:var(--cyan)} .fighter.cpu{--c:var(--magenta)}
+.fighter.cpu .hand span{display:inline-block;transform:scaleX(-1)}
+.hand span{display:inline-block}
+.hand.shake{animation:shake .42s ease-in-out infinite}
+@keyframes shake{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-26px) rotate(-9deg)}60%{transform:translateY(10px) rotate(6deg)}}
+.hand.pop{animation:pop .55s cubic-bezier(.2,1.9,.4,1)}
+@keyframes pop{0%{transform:scale(.3) rotate(-20deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+.fighter.winner{transform:scale(1.1);filter:drop-shadow(0 0 22px var(--c))}
+.fighter.loser{opacity:.4;filter:grayscale(.7);transform:scale(.92)}
+.vs{font-weight:700;font-size:clamp(1rem,4vw,1.6rem);color:var(--volt);text-shadow:0 0 12px var(--volt)}
+
+/* ============ Result text ============ */
+.result{min-height:3.2rem;display:grid;place-items:center;text-align:center;
+  font-size:clamp(1.8rem,7.5vw,3.2rem);font-weight:700;letter-spacing:.03em}
+.result.idle{font-size:clamp(1.1rem,4vw,1.5rem);color:var(--muted);font-weight:500}
+.result.count{color:var(--volt);text-shadow:0 0 18px var(--volt)}
+.result.win{color:var(--cyan);text-shadow:0 0 12px var(--cyan),0 0 44px var(--cyan)}
+.result.lose{color:var(--magenta);text-shadow:0 0 12px var(--magenta),0 0 44px var(--magenta)}
+.result.tie{color:var(--amber);text-shadow:0 0 12px var(--amber),0 0 44px var(--amber)}
+.result.in{animation:textIn .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes textIn{0%{opacity:0;transform:translateY(18px) scale(.7);filter:blur(6px)}100%{opacity:1;transform:none;filter:none}}
+.sub{text-align:center;color:var(--muted);font-size:.95rem;min-height:1.3em;margin-top:-10px}
+
+/* ============ Choice buttons ============ */
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,2vw,16px)}
+.choice{--c:var(--cyan);font:inherit;color:var(--text);cursor:pointer;position:relative;
+  display:grid;justify-items:center;gap:2px;padding:clamp(12px,2.4vh,20px) 6px;
+  background:linear-gradient(180deg,#ffffff12,#ffffff04);border:2px solid color-mix(in srgb,var(--c) 55%,transparent);
+  border-radius:18px;transition:transform .18s,box-shadow .18s,border-color .18s,background .18s;
+  -webkit-tap-highlight-color:transparent}
+.choice:nth-child(2){--c:var(--volt)} .choice:nth-child(3){--c:var(--magenta)}
+.choice .ico{font-size:clamp(2.2rem,9vw,3.6rem);line-height:1.1;transition:transform .25s}
+.choice .name{font-weight:700;font-size:clamp(.95rem,3.4vw,1.15rem)}
+.choice kbd{font:inherit;font-size:.75rem;color:var(--muted)}
+.choice:hover,.choice:focus-visible{transform:translateY(-6px);border-color:var(--c);outline:none;
+  box-shadow:0 0 0 1px var(--c),0 10px 30px color-mix(in srgb,var(--c) 45%,transparent),inset 0 0 24px color-mix(in srgb,var(--c) 22%,transparent)}
+.choice:hover .ico{transform:scale(1.18) rotate(-6deg)}
+.choice:active{transform:translateY(0) scale(.94)}
+.choice.picked{background:color-mix(in srgb,var(--c) 22%,transparent);border-color:var(--c);
+  box-shadow:0 0 28px color-mix(in srgb,var(--c) 70%,transparent)}
+.choice:disabled{cursor:wait;opacity:.55}
+.choice:disabled:hover{transform:none;box-shadow:none}
+.choice.picked:disabled{opacity:1}
+
+/* ============ Footer ============ */
+footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.meta{color:var(--muted);font-size:.9rem}
+.meta strong{color:var(--text)}
+.dots{display:flex;gap:6px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);animation:pop .4s}
+.dots i.w{--c:var(--cyan)} .dots i.l{--c:var(--magenta)} .dots i.t{--c:var(--amber)}
+
+:focus-visible{outline:2px solid var(--volt);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
 </head>
 <body>
-  <canvas id="canvas"></canvas>
-  <script>
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+<div class="bg"></div><div class="grid"></div><div class="scan"></div>
+<canvas id="fx"></canvas><div id="flash"></div>
 
-    let t = 0;
-    let paused = false;
+<main class="game" id="game">
+  <header>
+    <h1>Rock - Paper - Scissors</h1>
+    <button class="icon-btn" id="mute" aria-label="Toggle sound" title="Toggle sound">🔊</button>
+  </header>
 
-    function getConfig() {
-      return {
-        arms: 6,       // số nhánh
-        ratio: 2,      // tỷ lệ xoắn
-        speed: 99999,   // tốc độ quay
-        maxTrail: 100  // độ dài vệt
-      };
-    }
+  <section class="scores" aria-label="Scoreboard">
+    <div class="score you"><b id="sYou">0</b><span>You</span></div>
+    <div class="score tie"><b id="sTie">0</b><span>Ties</span></div>
+    <div class="score cpu"><b id="sCpu">0</b><span>Computer</span></div>
+  </section>
 
-    function draw() {
-      if (paused) return;
-      const { arms, ratio, speed } = getConfig();
-      const dpr = window.devicePixelRatio || 1;
-      const W = canvas.width / dpr;
-      const H = canvas.height / dpr;
-      const cx = W / 2, cy = H / 2;
-      const R = Math.min(cx, cy) * 0.82;
-      t += speed;
+  <section class="arena" aria-label="Arena">
+    <div class="fighter you" id="fYou"><div class="hand" id="hYou"><span>✊</span></div><small>You</small></div>
+    <div class="vs">VS</div>
+    <div class="fighter cpu" id="fCpu"><div class="hand" id="hCpu"><span>✊</span></div><small>Computer</small></div>
+  </section>
 
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = "white";
+  <div class="result idle" id="result" aria-live="polite">Pick your weapon</div>
+  <p class="sub" id="sub"></p>
 
-      for (let a = 0; a < arms; a++) {
-        const phase = (a / arms) * Math.PI * 2;
-        const r1 = R * 0.54;
-        const r2 = R * 0.32;
-        const x1 = cx + r1 * Math.cos(t + phase) + r2 * Math.cos(ratio * t + phase);
-        const y1 = cy + r1 * Math.sin(t + phase) + r2 * Math.sin(ratio * t + phase);
+  <section class="choices" aria-label="Choose your move">
+    <button class="choice" data-move="rock"><span class="ico">✊</span><span class="name">Rock</span><kbd>R or 1</kbd></button>
+    <button class="choice" data-move="paper"><span class="ico">✋</span><span class="name">Paper</span><kbd>P or 2</kbd></button>
+    <button class="choice" data-move="scissors"><span class="ico">✌️</span><span class="name">Scissors</span><kbd>S or 3</kbd></button>
+  </section>
 
-        ctx.beginPath();
-        ctx.arc(x1, y1, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+  <footer>
+    <div class="meta">Streak <strong id="streak">0</strong> · Best <strong id="best">0</strong></div>
+    <div class="dots" id="dots" aria-label="Last rounds"></div>
+    <button class="icon-btn" id="reset">Reset score</button>
+  </footer>
+  <p class="copy">&copy; 2026 Made by Leminh. All rights reserved.</p>
+</main>
 
-      requestAnimationFrame(draw);
-    }
+<script>
+/* ============ Game data ============ */
+const MOVES = {
+  rock:     { icon: '✊',  beats: 'scissors' },
+  paper:    { icon: '✋',  beats: 'rock'     },
+  scissors: { icon: '✌️', beats: 'paper'    },
+};
+const KEYS = { r:'rock', 1:'rock', p:'paper', 2:'paper', s:'scissors', 3:'scissors' };
+const BEAT_MS = 430;                       // length of each countdown beat
 
-    draw();
+const $ = id => document.getElementById(id);
+const state = { you:0, tie:0, cpu:0, streak:0, best:0, busy:false, history:[], muted:false };
+let lastPlayer = null;                     // used by the lightly "adaptive" AI
 
-    // Thêm phím Space để pause/play
-    window.addEventListener("keydown", (e) => {
-      if (e.code === "Space") {
-        paused = !paused;
-        if (!paused) draw();
-      }
-    });
-  </script>
+/* ============ Sound (tiny WebAudio synth, no files) ============ */
+let actx;
+function beep(freq, dur = .12, type = 'square', vol = .05, delay = 0){
+  if (state.muted) return;
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  tick: () => beep(330, .08),
+  win:  () => [523, 659, 784, 1047].forEach((f, i) => beep(f, .16, 'triangle', .07, i * .08)),
+  lose: () => [330, 262, 196].forEach((f, i) => beep(f, .2, 'sawtooth', .05, i * .1)),
+  tie:  () => { beep(440, .12, 'triangle'); beep(440, .12, 'triangle', .05, .14); },
+};
+
+/* ============ Particles: bursts + confetti on canvas ============ */
+const cv = $('fx'), ctx = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let parts = [], raf = 0, W = 0, H = 0;
+function fit(){
+  const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', fit); fit();
+
+function burst(x, y, n, colors){
+  if (calm) return;
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 10;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3, g: .22, life: 1,
+      decay: .008 + Math.random() * .014, size: 3 + Math.random() * 5, rot: Math.random() * 6,
+      vr: (Math.random() - .5) * .4, rect: Math.random() < .55,
+      color: colors[(Math.random() * colors.length) | 0] });
+  }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function rain(n, colors){                  // confetti falling from the top
+  if (calm) return;
+  for (let i = 0; i < n; i++)
+    parts.push({ x: Math.random() * W, y: -20 - Math.random() * 200, vx: (Math.random() - .5) * 2,
+      vy: 2 + Math.random() * 4, g: .03, life: 1, decay: .004 + Math.random() * .006,
+      size: 4 + Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - .5) * .3,
+      rect: true, color: colors[(Math.random() * colors.length) | 0] });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick(){
+  ctx.clearRect(0, 0, W, H);
+  parts = parts.filter(p => p.life > 0 && p.y < H + 40);
+  for (const p of parts){
+    p.vy += p.g; p.x += p.vx; p.y += p.vy; p.vx *= .99; p.rot += p.vr; p.life -= p.decay;
+    ctx.save(); ctx.globalAlpha = Math.max(p.life, 0); ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color; ctx.shadowBlur = 10; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    p.rect ? ctx.fillRect(-p.size, -p.size / 2, p.size * 2, p.size) : (ctx.beginPath(), ctx.arc(0, 0, p.size / 2, 0, 7), ctx.fill());
+    ctx.restore();
+  }
+  raf = parts.length ? requestAnimationFrame(tick) : (ctx.clearRect(0, 0, W, H), 0);
+}
+
+/* ============ Screen flash / shake helpers ============ */
+function flash(color){
+  const f = $('flash'); f.style.setProperty('--accent', color);
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+function rumble(){
+  const g = $('game'); g.classList.remove('rumble'); void g.offsetWidth; g.classList.add('rumble');
+}
+
+/* ============ AI: random, with a mild counter to the player's last move ============ */
+function cpuPick(){
+  const names = Object.keys(MOVES);
+  if (lastPlayer && Math.random() < .3){   // 30%: beat what the player threw last time
+    return names.find(n => MOVES[n].beats === lastPlayer);
+  }
+  return names[(Math.random() * 3) | 0];
+}
+function judge(p, c){
+  if (p === c) return 'tie';
+  return MOVES[p].beats === c ? 'win' : 'lose';
+}
+
+/* ============ UI helpers ============ */
+function say(text, cls, sub = ''){
+  const r = $('result');
+  r.className = 'result ' + cls; void r.offsetWidth; r.classList.add('in');
+  r.textContent = text; $('sub').textContent = sub;
+}
+function setHand(id, icon, cls){
+  const h = $(id); h.className = 'hand ' + (cls || '');
+  h.firstElementChild.textContent = icon;
+}
+function bump(id, val){
+  const el = $(id); el.textContent = val;
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
+function renderDots(){
+  $('dots').innerHTML = state.history.map(r => `<i class="${r[0]}" title="${r}"></i>`).join('');
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const buttons = [...document.querySelectorAll('.choice')];
+
+/* ============ One round ============ */
+async function play(move){
+  if (state.busy) return;
+  state.busy = true;
+  buttons.forEach(b => { b.disabled = true; b.classList.toggle('picked', b.dataset.move === move); });
+  $('fYou').className = 'fighter you'; $('fCpu').className = 'fighter cpu';
+
+  // 1) Countdown: both fists shake, "Rock… Paper… Scissors…"
+  setHand('hYou', '✊', 'shake'); setHand('hCpu', '✊', 'shake');
+  for (const word of ['Rock…', 'Paper…', 'Scissors…']){
+    say(word, 'count'); sfx.tick(); await sleep(BEAT_MS);
+  }
+
+  // 2) Reveal
+  const cpu = cpuPick(), res = judge(move, cpu);
+  lastPlayer = move;
+  setHand('hYou', MOVES[move].icon, 'pop'); setHand('hCpu', MOVES[cpu].icon, 'pop');
+
+  // 3) Outcome: text, score, effects
+  const nice = s => s[0].toUpperCase() + s.slice(1);
+  const you = $('hYou').getBoundingClientRect();
+  if (res === 'win'){
+    state.you++; state.streak++; state.best = Math.max(state.best, state.streak);
+    say('You Win!', 'win', `${nice(move)} beats ${cpu}`);
+    $('fYou').classList.add('winner'); $('fCpu').classList.add('loser');
+    flash('#19f4ff'); sfx.win();
+    const cols = ['#19f4ff', '#ff2fb9', '#c8ff2e', '#ffb020', '#ffffff'];
+    burst(you.left + you.width / 2, you.top + you.height / 2, 110, cols);
+    setTimeout(() => burst(innerWidth / 2, innerHeight * .4, 90, cols), 180);
+    rain(70, cols);
+    bump('sYou', state.you);
+  } else if (res === 'lose'){
+    state.cpu++; state.streak = 0;
+    say('You Lose!', 'lose', `${nice(cpu)} beats ${move}`);
+    $('fCpu').classList.add('winner'); $('fYou').classList.add('loser');
+    flash('#ff2fb9'); rumble(); sfx.lose();
+    bump('sCpu', state.cpu);
+  } else {
+    state.tie++;
+    say("It's a Tie!", 'tie', `Both chose ${move}`);
+    flash('#ffb020'); sfx.tie();
+    bump('sTie', state.tie);
+  }
+  $('streak').textContent = state.streak; $('best').textContent = state.best;
+  state.history = [...state.history, res === 'win' ? 'w' : res === 'lose' ? 'l' : 't'].slice(-10);
+  renderDots();
+
+  await sleep(650);
+  state.busy = false;
+  buttons.forEach(b => { b.disabled = false; });
+}
+
+/* ============ Events ============ */
+buttons.forEach(b => b.addEventListener('click', () => play(b.dataset.move)));
+addEventListener('keydown', e => {
+  const m = KEYS[e.key.toLowerCase()];
+  if (m && !e.metaKey && !e.ctrlKey && !e.altKey) play(m);
+});
+$('mute').addEventListener('click', e => {
+  state.muted = !state.muted; e.currentTarget.textContent = state.muted ? '🔇' : '🔊';
+});
+$('reset').addEventListener('click', () => {
+  if (state.busy) return;
+  Object.assign(state, { you:0, tie:0, cpu:0, streak:0, best:0, history:[] }); lastPlayer = null;
+  ['sYou','sTie','sCpu'].forEach(id => $(id).textContent = 0);
+  $('streak').textContent = 0; $('best').textContent = 0; renderDots();
+  setHand('hYou', '✊'); setHand('hCpu', '✊');
+  $('fYou').className = 'fighter you'; $('fCpu').className = 'fighter cpu';
+  buttons.forEach(b => b.classList.remove('picked'));
+  say('Pick your weapon', 'idle');
+});
+</script>
 </body>
 </html>
